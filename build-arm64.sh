@@ -4,8 +4,11 @@
 # result is a plain layer that can simply be copied out.
 #
 # Usage:
-#   ./build-arm64.sh              # build and extract dist/app_launcher
+#   ./build-arm64.sh              # build and extract dist/app_launcher-aarch64
 #   ./build-arm64.sh --no-cache   # force a full rebuild
+#
+# Same artifact name produced by a native aarch64 build (`install.py build`),
+# so dist/ can hold both architectures side by side.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -54,24 +57,24 @@ docker build \
     "${DOCKER_BUILD_ARGS[@]}" \
     .
 
-echo "==> Extraindo dist/app_launcher"
+echo "==> Extraindo dist/app_launcher-aarch64"
 mkdir -p dist
 container_id="$(docker create "$IMAGE")"
 trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true' EXIT
-docker cp "$container_id:/app/dist/app_launcher" ./dist/app_launcher
+docker cp "$container_id:/app/dist/app_launcher-aarch64" ./dist/app_launcher-aarch64
 docker rm "$container_id" >/dev/null
 trap - EXIT
 
 echo
 echo "==> Resultado"
-file ./dist/app_launcher
-du -h ./dist/app_launcher
+file ./dist/app_launcher-aarch64
+du -h ./dist/app_launcher-aarch64
 
-if ! file ./dist/app_launcher | grep -q 'ARM aarch64'; then
+if ! file ./dist/app_launcher-aarch64 | grep -q 'ARM aarch64'; then
     echo "ERRO: o binario gerado nao e ARM aarch64" >&2
     exit 1
 fi
 
 echo
-echo "==> Copie para o Pi:"
-echo "    scp ./dist/app_launcher home:~/.local/bin/app_launcher"
+echo "==> Copie para o Pi (o binario instalado se chama app_launcher):"
+echo "    scp ./dist/app_launcher-aarch64 home:~/.local/bin/app_launcher"

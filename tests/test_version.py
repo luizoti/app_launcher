@@ -20,6 +20,18 @@ from src.version import (
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
+@pytest.fixture(autouse=True)
+def no_baked_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neutraliza a versão congelada pelo build.
+
+    ``src/_build_version.py`` é gerado pelo build e fica na árvore de fontes
+    (é gitignored, mas existe). Como ``_version_from_build_module`` faz um
+    import global, ele sempre encontraria esse arquivo e os fallbacks de
+    git/pyproject/dev nunca seriam exercitados de verdade.
+    """
+    monkeypatch.setattr("src.version._version_from_build_module", lambda: None)
+
+
 @pytest.fixture
 def fake_git(monkeypatch: pytest.MonkeyPatch):
     """Substitui _run_git/_is_dirty para controlar a saída do git."""

@@ -6,11 +6,15 @@
 # (Debian 12 bookworm, glibc 2.36-9+rpt2) and Python must stay on 3.10.8 to
 # match .python-version / requires-python == "==3.10.8" in pyproject.toml.
 #
-# The arm64 platform is not optional: pyproject.toml declares
-# required-environments = aarch64 linux, so uv refuses to sync anywhere else.
-# That also means a plain `docker build` on an x86_64 host fails early and
-# loudly instead of producing a binary for the wrong architecture.
-# Build with: ./build-arm64.sh
+# pyproject.toml declares required-environments for both x86_64 and aarch64,
+# so the committed lock resolves on either host. Here the architecture comes
+# from --platform linux/arm64: without it a plain `docker build` on x86_64
+# would happily produce an x86_64 binary, which is why the final check below
+# refuses to finish when the output is not ARM aarch64.
+# Build with: ./build-arm64.sh (or `install.py build --arch aarch64`).
+#
+# The artifact is named app_launcher-aarch64, the same name a native aarch64
+# build produces, so dist/ can hold both architectures side by side.
 
 FROM python:3.10-slim-bookworm
 
@@ -112,7 +116,7 @@ RUN uv run --no-sync pyinstaller \
         --onefile \
         --clean \
         --noconfirm \
-        --name=app_launcher \
+        --name=app_launcher-aarch64 \
         --hidden-import=PySide6.QtCore \
         --hidden-import=PySide6.QtGui \
         --hidden-import=PySide6.QtWidgets \
@@ -122,5 +126,5 @@ RUN uv run --no-sync pyinstaller \
 
 # Fail the image build instead of shipping a binary for the wrong architecture.
 RUN set -eux; \
-    file dist/app_launcher; \
-    file dist/app_launcher | grep -q 'ARM aarch64'
+    file dist/app_launcher-aarch64; \
+    file dist/app_launcher-aarch64 | grep -q 'ARM aarch64'

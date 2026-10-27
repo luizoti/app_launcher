@@ -2,7 +2,7 @@
 /dist
 *.log
 /.idea
-/app_launcher.spec
+/app_launcher*.spec
 *.pyc
 *.kra~
 *.ico~

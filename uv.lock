@@ -1,7 +1,8 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.10.8"
 required-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
     "platform_machine == 'aarch64' and sys_platform == 'linux'",
 ]
 

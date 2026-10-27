@@ -2,29 +2,30 @@
 # dos blocos e importações eles suprimem erros de importação
 
 import logging
+import select
 from typing import cast
 
 import pyudev  # type: ignore[import]
 from evdev import ecodes
 from evdev.device import InputDevice
 from evdev.events import InputEvent  # type: ignore[import]
-from evdev.util import categorize, list_devices  # type: ignore[    import]
-from PySide6.QtCore import Slot  # type: ignore[import]
+from evdev.util import list_devices  # type: ignore[    import]
 from PySide6.QtCore import (  # type: ignore[import]
     QObject,
     QRunnable,
     QThread,
     QThreadPool,
     Signal,
+    Slot,  # type: ignore[import]
 )
 from pyudev.pyside6 import MonitorObserver  # type: ignore[import]
 
+from src.input.actions import code_name, dpad_action, key_press_code
 from src.settings import Settings, get_settings
 from src.types.protocols.device import (
     InputDeviceEvDevProtocol,
     InputDevicePyDevProtocol,
     InputEventProtocol,
-    KeyEventProtocol,
 )
 from src.types.schemas import DeviceMappingsModel
 
@@ -51,30 +52,64 @@ class DeviceEventWorker(QRunnable):
         self.input_device: InputDeviceEvDevProtocol = input_device
         self.signals = Signals()
         self._stopped = False
+        self._mapping_key = mapping_key
         self._device_mappings: DeviceMappingsModel | None = settings.mappings.get(
             mapping_key
         )
-        self._ev_abs_mapping: dict[int, dict[int, str]] = {
-            ecodes.ABS_HAT0X: {-1: "left", 1: "right"},  # type: ignore
-            ecodes.ABS_HAT0Y: {-1: "up", 1: "down"},  # type: ignore
-        }
+        self._unmapped_codes: set[str] = set()
+
+    @staticmethod
+    def _code_name(code: str) -> str:
+        """Human readable evdev name for a key code (KEY_* or BTN_*)."""
+        return code_name(code)
+
+    def stop(self) -> None:
+        """Ask the worker to stop reading the device."""
+        self._stopped = True
+
+    def refresh_mapping(self) -> None:
+        """Re-read the mapping of the device (the settings may have changed)."""
+        self._device_mappings = settings.mappings.get(self._mapping_key)
+        self._unmapped_codes.clear()
+
+    def set_mapping_key(self, mapping_key: str) -> None:
+        """Point the worker at another mapping key and refresh it."""
+        self._mapping_key = mapping_key
+        self.refresh_mapping()
 
     def _get_action(self, event: InputEvent) -> str | None:
         if not self._device_mappings:
             return None
-        try:
-            key_event: KeyEventProtocol = cast(KeyEventProtocol, categorize(event))
-            if key_event.keystate != 1:
-                return None
-            event_code = str(event.code)
-            action = self._device_mappings.buttons.get(event_code)
-            if action is None:
-                logger.debug(
-                    f"No mapping for code {event_code} on {self.input_device.name}"
-                )
-            return action
-        except AttributeError:
+        event_code = key_press_code(event)
+        if event_code is None:
             return None
+        action = self._device_mappings.buttons.get(event_code)
+        if action is None and event_code not in self._unmapped_codes:
+            # Logged once per code so the user can find the right value
+            # for settings.mappings straight from the app log.
+            self._unmapped_codes.add(event_code)
+            logger.info(
+                f"No mapping for code {event_code} "
+                f"({self._code_name(event_code)}) on {self.input_device.name}"
+            )
+        return action
+
+    def _read_events(self) -> list[InputEventProtocol]:
+        """Read the pending events of the device.
+
+        Uses a timeout so the worker notices ``_stopped`` and can be
+        stopped when the mappings change.
+        """
+        try:
+            readable, _, _ = select.select([self.input_device.fd], [], [], 0.2)
+        except (OSError, ValueError):
+            return []
+        if not readable:
+            return []
+        try:
+            return list(self.input_device.read())
+        except OSError:
+            return []
 
     @Slot()
     def run(self) -> None:
@@ -83,17 +118,17 @@ class DeviceEventWorker(QRunnable):
         emit_action = self.signals.action.emit
         logger.info(f"[DeviceEventWorker] Started for: {self.input_device.name}")
         try:
-            event: InputEventProtocol
-            for event in self.input_device.read_loop():
-                if event.type == ecodes.EV_KEY:  # type: ignore
-                    action = self._get_action(cast(InputEvent, event))
-                    if action:
-                        logger.debug(f"[ACTION] {action} emitted")
-                        emit_action(action)
-                elif event.type == ecodes.EV_ABS:  # type: ignore
-                    dpad = self._ev_abs_mapping.get(event.code)
-                    if dpad:
-                        direction = dpad.get(event.value)
+            while not self._stopped:
+                for event in self._read_events():
+                    if self._stopped:
+                        break
+                    if event.type == ecodes.EV_KEY:  # type: ignore
+                        action = self._get_action(cast(InputEvent, event))
+                        if action:
+                            logger.debug(f"[ACTION] {action} emitted")
+                            emit_action(action)
+                    elif event.type == ecodes.EV_ABS:  # type: ignore
+                        direction = dpad_action(event)
                         if direction:
                             logger.debug(f"[ACTION] {direction} emitted")
                             emit_action(direction)
@@ -119,7 +154,7 @@ class DeviceMonitor(QObject):
 
     def stop_all(self) -> None:
         for worker in self._workers.values():
-            worker._stopped = True
+            worker.stop()
         self.thread_pool.waitForDone(3000)
         self._workers.clear()
         self.connected_devices.clear()
@@ -127,6 +162,37 @@ class DeviceMonitor(QObject):
         self._print_detected()
         logger.debug("--------------------------------")
         self._print_allowed()
+
+    def reload(self) -> None:
+        """Apply the current settings to the open devices.
+
+        Called after the configuration screen saves a mapping: the workers
+        are refreshed, devices that became mapped are opened and devices
+        that lost their mapping are released.
+        """
+        for path, worker in list(self._workers.items()):
+            mapping_key = self._find_mapping_key(worker.input_device.name)
+            if mapping_key is None:
+                worker.stop()
+                self._workers.pop(path, None)
+                if path in self.connected_devices:
+                    self.connected_devices.remove(path)
+                continue
+            worker.set_mapping_key(mapping_key)
+
+        for device_path in list_devices():
+            if device_path in self.connected_devices:
+                continue
+            valid_device = self._valid_device(device_path)
+            if not valid_device:
+                continue
+            self.connected_devices.append(valid_device.path)
+            self.create_new_treaded_device(valid_device)
+            logger.info(
+                f"Device connected: {valid_device.name} ({device_path})"
+            )
+
+        self._check_connection_status()
 
     @Slot()
     def start_monitor(self) -> None:
@@ -179,11 +245,19 @@ class DeviceMonitor(QObject):
 
     @staticmethod
     def _find_mapping_key(device_name: str) -> str | None:
+        """Mapping key that covers a device name.
+
+        The match is by substring, so the most specific key wins: with
+        "Compx 2.4G Wireless Receiver" and "Compx 2.4G Wireless Receiver
+        Keyboard" the keyboard interface uses the keyboard mapping.
+        """
         device_lower = device_name.lower()
-        for key in settings.mappings:
-            if key.lower() in device_lower:
-                return key
-        return None
+        matches = [
+            key for key in settings.mappings if key.lower() in device_lower
+        ]
+        if not matches:
+            return None
+        return max(matches, key=len)
 
     def _valid_device(self, device_path: str) -> InputDeviceEvDevProtocol | None:
         """
@@ -264,7 +338,7 @@ class DeviceMonitor(QObject):
                 self.connected_devices.remove(device_path)
                 worker = self._workers.get(device_path)
                 if worker:
-                    worker._stopped = True
+                    worker.stop()
                 logger.info(f"Device removed: {device_name} ({device_path})")
                 self.tray_action.emit("disconnected")
                 self._check_connection_status()

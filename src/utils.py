@@ -106,11 +106,35 @@ def check_running_processes(search_process: list[str]) -> list[str]:
     return list(matched)
 
 
+def _flatpak_program(parts: list[str]) -> str:
+    """Nome do programa que um comando ``flatpak run`` executa.
+
+    ``flatpak run --command=kodi tv.kodi.Kodi`` -> ``kodi``;
+    ``flatpak run com.valvesoftware.Steam`` -> ``Steam``, o último componente
+    do app id (o binário na maioria dos Flatpaks). Retorna ``""`` quando não
+    há app id, para o chamador manter ``flatpak`` como nome do processo.
+    """
+    for token in parts:
+        if token.startswith("--command="):
+            return token.split("=", 1)[1].rsplit("/", 1)[-1]
+
+    for token in parts[1:]:
+        if token == "run" or token.startswith("-"):
+            continue
+        if "." in token:
+            return token.rsplit(".", 1)[-1]
+
+    return ""
+
+
 def _extract_process_name(cmd: list[str] | str) -> str:
     """Extract the likely target process name from a launcher command.
 
     For wrapped commands (e.g. ``x-terminal-emulator -e emulationstation``)
-    this returns the inner app name. Otherwise returns the executable basename.
+    this returns the inner app name, and for ``flatpak run <app-id>`` the name
+    of the program inside the sandbox (``steam``, ``kodi``, ``moonlight``),
+    which is what shows up in ``ps``. Otherwise returns the executable
+    basename.
     """
     parts = cmd if isinstance(cmd, list) else shlex.split(cmd)
     for flag in WRAPPER_FLAGS:
@@ -118,7 +142,13 @@ def _extract_process_name(cmd: list[str] | str) -> str:
             idx = parts.index(flag)
             if idx + 1 < len(parts):
                 return parts[idx + 1]
-    return parts[0].rsplit("/", 1)[-1]
+
+    name = parts[0].rsplit("/", 1)[-1]
+    if _norm(name) == "flatpak":
+        inner = _flatpak_program(parts)
+        if inner:
+            return inner
+    return name
 
 
 def _focus_process(search: str) -> bool:

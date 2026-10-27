@@ -17,6 +17,7 @@ from src.gui.centralized_resolution import CentralizedAppResolution
 from src.gui.components.custom_button import CustomButton
 from src.gui.components.device_monitor import DeviceMonitor
 from src.gui.components.grid import AppGrid
+from src.gui.components.settings_window import SettingsWindow
 from src.gui.components.tray_icon import TrayIcon
 from src.gui.icons.cache_loader import get_icon
 from src.instance import destroy_pid_file
@@ -51,6 +52,7 @@ class AppMainWindow(QMainWindow, ActionManager):
 
         self.tray_icon = TrayIcon(parent=self)
         self.device_monitor_worker = DeviceMonitor()
+        self.settings_window: SettingsWindow | None = None
 
         self._init_ui()
         logger.info("Starting AppLauncher interface")
@@ -90,6 +92,8 @@ class AppMainWindow(QMainWindow, ActionManager):
     def _tray_handler(self, action_name: str) -> None:
         if action_name == "toggle_view":
             self.toggle_view()
+        elif action_name == "settings":
+            self._open_settings()
 
     def _set_on_center(self) -> None:
         self.move(CentralizedAppResolution(app=self).centralized_resolution())
@@ -98,7 +102,15 @@ class AppMainWindow(QMainWindow, ActionManager):
         return settings.apps
 
     def _open_settings(self) -> None:
-        logger.debug("Settings clicked (implement future UI)")
+        """Show the device configuration screen."""
+        if self.settings_window is None:
+            self.settings_window = SettingsWindow(
+                parent=self,
+                device_monitor=self.device_monitor_worker,
+            )
+        self.settings_window.show()
+        self.settings_window.raise_()
+        self.settings_window.activateWindow()
 
     def _change_label_text(self, new_text: str) -> None:
         self.info_label.setText(new_text.capitalize())
@@ -169,12 +181,28 @@ class AppMainWindow(QMainWindow, ActionManager):
     def action_handler(self, action_name: str) -> None:
         logger.debug(f"action_handler: {action_name}")
 
-        if ActionManager._is_blocked():
-            logger.debug(f"action_handler: blocked ({action_name})")
+        settings_window = self.settings_window
+        if settings_window is not None and settings_window.isVisible():
+            # While a button is being captured the actions of the device
+            # belong to the capture and must not navigate the launcher.
+            if settings_window.should_swallow_actions():
+                return
+            if action_name == "toggle_view":
+                settings_window.close()
+                return
+            settings_window.handle_action(action_name)
             return
 
+        # "toggle_view" nunca e bloqueado: esconder/mostrar o launcher nao tem
+        # relacao com `block_if_running` (que existe para nao abrir um app que
+        # ja esta rodando). O caminho da tray (_tray_handler) tambem nao
+        # bloqueia, entao os dois caminhos precisam ter o mesmo comportamento.
         if action_name == "toggle_view":
             self.toggle_view()
+            return
+
+        if ActionManager._is_blocked():
+            logger.debug(f"action_handler: blocked ({action_name})")
             return
 
         if not self.isVisible():

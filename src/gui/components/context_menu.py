@@ -9,6 +9,7 @@ class ContextMenu(QMenu):
     ):
         super().__init__(parent=parent)
         self.change_visibility_action = self.addAction("Hide/Show")
+        self.settings_action = self.addAction("Settings")
         self.addSeparator()
         self.exit_action = self.addAction("Exit")
         q_app_instance = QCoreApplication.instance()

@@ -33,6 +33,10 @@ class TrayIcon(QSystemTrayIcon):
         """Callback para fechar a aplicação."""
         self.tray_action.emit("close")
 
+    def _on_settings(self) -> None:
+        """Callback para abrir a tela de configuração."""
+        self.tray_action.emit("settings")
+
     def _set_signals(self) -> None:
         self.activated.connect(self._handle_tray_click)
 
@@ -40,6 +44,9 @@ class TrayIcon(QSystemTrayIcon):
             self.menu.change_visibility_action.triggered.connect(
                 self._on_toggle_visibility
             )
+
+        if self.menu.settings_action:
+            self.menu.settings_action.triggered.connect(self._on_settings)
 
         if self.menu.exit_action:
             self.menu.exit_action.triggered.connect(self._on_exit)

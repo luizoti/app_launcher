@@ -23,7 +23,11 @@ dependencies = [
 ]
 
 [tool.uv]
+# O lock precisa valer para as duas arquiteturas em que o app roda: o desktop
+# x86_64 e o Raspberry Pi (aarch64). Sem as duas entradas o `uv sync` recusa
+# a arquitetura que nao estiver listada e o build nativo quebra.
 required-environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
   "sys_platform == 'linux' and platform_machine == 'aarch64'",
 ]
 

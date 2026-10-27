@@ -5,6 +5,86 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`toggle_view` não é mais bloqueado por `block_if_running`**: em
+  `AppMainWindow.action_handler`, a ação `toggle_view` (esconder/mostrar o
+  launcher) era descartada antes de ser tratada sempre que algum processo de
+  `block_if_running` estivesse rodando (por exemplo `kodi`). O caminho da tray
+  (`_tray_handler`) nunca era bloqueado, então o botão do teclado parecia
+  "ignorado" enquanto o clique na tray funcionava. Agora o `toggle_view` é
+  tratado antes do guard, igualando os dois caminhos.
+- `tests/test_action_handler.py` (6 testes) trava esse comportamento.
+- `install.py`: o restart da aplicação **não reiniciava nada** —
+  `pkill -f "^app_launcher"` não casa com a linha de comando real
+  (`/home/.../app_launcher`), então a instância antiga continuava rodando e a
+  nova morria no check do PID file. Agora usa `pkill -x app_launcher`,
+  espera o processo morrer e remove o PID file antes de subir o novo.
+- `install.py`: a regra udev `99-input-permissions.rules` não era criada
+  (aspas escapadas + `str.split()` quebravam a string do shell). Agora é
+  escrita via heredoc com delimitador quoted.
+- `tests/test_version.py`: os fallbacks de versão (git → pyproject → `dev`)
+  deixavam de ser testados depois de um build, porque
+  `src/_build_version.py` (gerado e gitignored) é encontrado pelo import
+  global de `_version_from_build_module`. Agora uma fixture autouse o
+  neutraliza.
+
+### Added
+
+- **`scripts/discover_keys.py` virou mapeador interativo**: lista os
+  aparelhos (agrupados por dispositivo físico, usando o `phys` do evdev),
+  pergunta qual aparelho, pergunta a ação de cada botão, espera você apertar
+  e registra o código evdev. No fim imprime o trecho **no formato exato** do
+  `settings.json` do projeto. `--apply` grava direto no
+  `~/.config/app_launcher/settings.json` (com `.bak`) e `--list` só lista.
+- **Códigos sem mapeamento agora são logados em nível INFO** (uma vez por
+  código, em `~/.config/app_launcher/app_launcher.log`), com o nome evdev:
+  `No mapping for code 172 (KEY_HOMEPAGE) on <device>`. Isso permite
+  descobrir o código do botão direto pelo log do app, inclusive na versão
+  congelada (que roda em INFO).
+- `tests/test_device_monitor.py` (9 testes) cobrindo a tradução de
+  eventos em ações e o log de códigos sem mapeamento.
+- `install.py restart`: reinicia a aplicação instalada sem refazer o build
+  (útil quando só o `settings.json` mudou).
+- **Build e instalação cientes da arquitetura**: `install.py` detecta o host
+  (`x86_64` ou `aarch64`), grava `dist/app_launcher-<arch>` e valida o
+  `e_machine` do ELF antes de instalar/reiniciar — o problema de copiar o
+  binário do Pi (aarch64) para o desktop (x86_64) agora falha com mensagem
+  explícita. `pyproject.toml` resolve o lock para as duas arquiteturas, então
+  `uv run python install.py install` funciona nativamente em ambas.
+- `install.py build --arch aarch64`: em um host x86_64 delega para
+  `build-arm64.sh` (Docker + QEMU) e devolve `dist/app_launcher-aarch64`.
+  Os artefatos das duas arquiteturas coexistem em `dist/`.
+
+### Changed
+
+- **Rii Mini i25 mapeado**: o kernel reporta esse teclado como
+  `123 COM Smart Control` (fabricante `Nordic Semiconductor`), **não** como
+  "Compx" — e o botão de esconder/mostrar o launcher é o de power/sleep,
+  `code=142` (`KEY_SLEEP`), na interface *System Control*. A entrada
+  `"123 COM Smart Control"` foi adicionada ao `settings.json` do usuário com
+  `142 → toggle_view`, as setas, `enter` e o clique do air mouse.
+- `src/types/protocols/device.py`: o protocolo `InputDeviceEvDevProtocol`
+  ganhou `phys`, `fd` e `read()`, usados pelo mapeador.
+- **Apps do launcher ajustados para Flatpak e Steam adicionada**: Kodi,
+  Pegasus (Moonlight) e Steam usam `flatpak run ...`, porque os binários não
+  existem no PATH do host (`kodi`, `moonlight-qt`). O comando do Moonlight foi
+  corrigido para `stream nitro Pegasus` — a versão antiga tinha um token `app`
+  extra e apontava para `/usr/bin/moonlight-qt`. O `Retropie`
+  (`x-terminal-emulator -e emulationstation`) continua na lista.
+- `block_if_running` padrão passou a ser
+  `["kodi", "moonlight", "steam", "emulationstation", "retroarch"]` — os nomes
+  reais dos processos (Flatpaks + RetroPie).
+- `src/utils.py`: `_extract_process_name` entende `flatpak run <app-id>` e
+  `--command=...`, então o "focar app já aberto" usa `steam`/`kodi`/`moonlight`
+  em vez de `flatpak`. `tests/test_check_running_process.py` ganhou 4 casos.
+- Novo `icons/steam.ico` (256x256, logo maior), incluído em `icons.qrc`; o
+  `settings.json` de exemplo foi reescrito com Kodi, Pegasus, Retropie e Steam.
+  O ícone anterior era um ICO multi-frame e o Qt enxergava só o frame de 16px,
+  então o logo da Steam era desenhado minúsculo no botão.
+
 ## [1.3.3] - 2026-04-15
 
 ### Changed

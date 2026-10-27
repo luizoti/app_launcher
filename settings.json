@@ -1,67 +1,27 @@
 {
   "apps": {
-    "a": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "e": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "f": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "i": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "kodi": {
-      "cmd": "subl",
+    "Kodi": {
+      "cmd": "flatpak run tv.kodi.Kodi",
       "enabled": true,
       "icon": "kodi.ico"
     },
-    "l2WZ1": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
     "Pegasus": {
-      "cmd": "/usr/bin/moonlight-qt stream nitro app 'Pegasus'",
+      "cmd": "flatpak run com.moonlight_stream.Moonlight stream nitro Pegasus",
       "enabled": true,
       "icon": "pegasus.ico"
     },
-    "r": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
+    "Retropie": {
+      "cmd": "x-terminal-emulator -e emulationstation",
       "enabled": true,
       "icon": "retropie.ico"
     },
-    "t": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
+    "Steam": {
+      "cmd": "flatpak run com.valvesoftware.Steam",
       "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "x": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "y": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
-    },
-    "z": {
-      "cmd": ["x-terminal-emulator", "-e", "emulationstation"],
-      "enabled": true,
-      "icon": "retropie.ico"
+      "icon": "steam.ico"
     }
   },
-  "block_if_running": ["emulationstation", "kodi", "pegasus", "retroarch"],
+  "block_if_running": ["kodi", "moonlight", "steam", "emulationstation", "retroarch"],
   "menu": {
     "hide": "menu_hide.ico",
     "settings": "menu_settings.ico"

@@ -8,9 +8,14 @@ from src.types.schemas import (
 )
 
 DEFAULT_APPS: dict[str, AppsModel] = {
-    "Kodi": AppsModel(cmd="kodi", enabled=True, icon="kodi.ico"),
+    "Kodi": AppsModel(
+        cmd="flatpak run tv.kodi.Kodi",
+        enabled=True,
+        icon="kodi.ico",
+    ),
     "Pegasus": AppsModel(
-        cmd="/usr/bin/moonlight-qt stream nitro 'Pegasus'",
+        # Host/app do Moonlight.conf; o binário dentro do Flatpak é `moonlight`.
+        cmd="flatpak run com.moonlight_stream.Moonlight stream nitro Pegasus",
         enabled=True,
         icon="pegasus.ico",
     ),
@@ -18,6 +23,11 @@ DEFAULT_APPS: dict[str, AppsModel] = {
         cmd="x-terminal-emulator -e emulationstation",
         enabled=True,
         icon="retropie.ico",
+    ),
+    "Steam": AppsModel(
+        cmd="flatpak run com.valvesoftware.Steam",
+        enabled=True,
+        icon="steam.ico",
     ),
 }
 
@@ -85,9 +95,14 @@ DEFAULT_MENU = MenuModel(
 )
 
 DEFAULT_BLOCK_IF_RUNNING: list[str] = [
+    # Nomes dos processos executados dentro dos Flatpaks: kodi, moonlight e
+    # steam. Os comandos "flatpak run ..." saem da lista de propósito, senão
+    # qualquer app Flatpak em execução bloquearia todos os outros.
     "kodi",
+    "moonlight",
+    "steam",
+    # RetroPie: o emulationstation é o processo do comando e o retroarch roda
+    # os jogos.
     "emulationstation",
-    "pegasus",
-    "retropie",
     "retroarch",
 ]

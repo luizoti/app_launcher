@@ -328,6 +328,29 @@ class TestExtractProcessName(unittest.TestCase):
     def test_simple_string(self) -> None:
         self.assertEqual(_extract_process_name("subl"), "subl")
 
+    def test_flatpak_app_id(self) -> None:
+        self.assertEqual(
+            _extract_process_name("flatpak run com.valvesoftware.Steam"),
+            "Steam",
+        )
+
+    def test_flatpak_app_id_with_flags(self) -> None:
+        self.assertEqual(
+            _extract_process_name(["flatpak", "run", "--user", "tv.kodi.Kodi"]),
+            "Kodi",
+        )
+
+    def test_flatpak_command_flag(self) -> None:
+        self.assertEqual(
+            _extract_process_name(
+                "flatpak run --command=/app/bin/steam com.valvesoftware.Steam"
+            ),
+            "steam",
+        )
+
+    def test_flatpak_without_app_id(self) -> None:
+        self.assertEqual(_extract_process_name("flatpak list"), "flatpak")
+
 
 if __name__ == "__main__":
     unittest.main()
