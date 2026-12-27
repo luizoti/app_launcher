@@ -195,7 +195,7 @@ class TestGetVersion:
     def test_env_override_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("APP_LAUNCHER_VERSION", "9.9.9-test")
 
-        assert get_version(PROJECT_ROOT) == "9.9.9-test"
+        assert get_version(PROJECT_ROOT) == "v9.9.9-test"
 
     def test_blank_env_override_is_ignored(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -205,7 +205,7 @@ class TestGetVersion:
             '[project]\nversion = "2.0.0"\n', encoding="utf-8"
         )
 
-        assert get_version(tmp_path) == "2.0.0"
+        assert get_version(tmp_path) == "v2.0.0"
 
     def test_falls_back_to_pyproject(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -215,7 +215,7 @@ class TestGetVersion:
             '[project]\nversion = "2.0.0"\n', encoding="utf-8"
         )
 
-        assert get_version(tmp_path) == "2.0.0"
+        assert get_version(tmp_path) == "v2.0.0"
 
     def test_falls_back_to_dev_when_nothing_resolves(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -249,7 +249,7 @@ class TestWriteBuildVersion:
 
         assert written is not None
         assert written.name == "_build_version.py"
-        assert 'BUILD_VERSION = "2.0.0"' in written.read_text(encoding="utf-8")
+        assert 'BUILD_VERSION = "v2.0.0"' in written.read_text(encoding="utf-8")
 
     def test_skips_file_when_unknown(self, tmp_path: Path) -> None:
         (tmp_path / "src").mkdir()

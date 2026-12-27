@@ -1,16 +1,13 @@
 """Resolução da versão exibida no app.
 
-A versão é derivada da contagem de commits no repositório: com ``n`` commits o
-resultado é ``0.{n // 100}.{n % 100}``, ou seja, 1 commit = ``0.0.1``,
-10 commits = ``0.0.10``, 100 commits = ``0.1.0``, 250 = ``0.2.50``. Um working
-tree com mudanças não commitadas ganha o sufixo ``-dirty``.
+A versão exibida segue o formato semântico ``vX.X.X``.
 
 Ordem de precedência:
 
 1. variável de ambiente ``APP_LAUNCHER_VERSION`` (override manual);
 2. ``src/_build_version.py``, gerado no build e congelado no bundle, para que o
    binário onefile não dependa de git nem do repositório em tempo de execução;
-3. contagem de commits via ``git rev-list --count HEAD``;
+3. contagem de commits via ``git rev-list --count HEAD`` (derivada como ``0.minor.patch``);
 4. ``version`` de ``pyproject.toml``;
 5. ``"dev"``.
 """
@@ -130,15 +127,27 @@ def _version_from_build_module() -> str | None:
     return BUILD_VERSION or None
 
 
+def _normalize_version(value: str) -> str:
+    """Normaliza para o formato semântico vX.X.X."""
+    version = value.strip()
+    if not version:
+        return UNKNOWN_VERSION
+    if version == UNKNOWN_VERSION:
+        return version
+    if not version.startswith("v"):
+        version = f"v{version}"
+    return version
+
+
 def get_version(repo_root: Path | None = None) -> str:
-    """Devolve a versão para exibição, nunca levanta exceção."""
+    """Devolve a versão para exibição no formato vX.X.X, nunca levanta exceção."""
     override = os.environ.get(ENV_OVERRIDE, "").strip()
     if override:
-        return override
+        return _normalize_version(override)
 
     baked = _version_from_build_module()
     if baked:
-        return baked
+        return _normalize_version(baked)
 
     root = repo_root or Path(__file__).resolve().parent.parent
 
@@ -150,7 +159,7 @@ def get_version(repo_root: Path | None = None) -> str:
             continue
 
         if resolved:
-            return resolved
+            return _normalize_version(resolved)
 
     return UNKNOWN_VERSION
 
