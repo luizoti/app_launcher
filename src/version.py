@@ -7,8 +7,8 @@ Ordem de precedência:
 1. variável de ambiente ``APP_LAUNCHER_VERSION`` (override manual);
 2. ``src/_build_version.py``, gerado no build e congelado no bundle, para que o
    binário onefile não dependa de git nem do repositório em tempo de execução;
-3. contagem de commits via ``git rev-list --count HEAD`` (derivada como ``0.minor.patch``);
-4. ``version`` de ``pyproject.toml``;
+3. ``version`` de ``pyproject.toml`` (fonte de verdade do versionamento);
+4. contagem de commits via ``git rev-list --count HEAD`` (fallback legado);
 5. ``"dev"``.
 """
 
@@ -151,7 +151,7 @@ def get_version(repo_root: Path | None = None) -> str:
 
     root = repo_root or Path(__file__).resolve().parent.parent
 
-    for resolver in (_version_from_commits, _version_from_pyproject):
+    for resolver in (_version_from_pyproject, _version_from_commits):
         try:
             resolved = resolver(root)
         except Exception:
